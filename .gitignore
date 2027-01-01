@@ -1,0 +1,15 @@
+# The repository is public: recordings and transcripts must never be committed.
+*.mp3
+*.m4a
+*.wav
+*.ogg
+*.opus
+*.aac
+*.amr
+*.3gp
+*.mp4
+*.docx
+*.txt
+*.html
+!src/viewer.html
+__pycache__/

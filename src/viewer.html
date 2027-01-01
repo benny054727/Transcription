@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תמלול שיחה</title>
+<style>
+:root { --bg:#f6f5f1; --card:#fff; --ink:#1d2327; --soft:#5d676e; --line:#dcd9d0; --s0:#0b6b5d; --s1:#9a4612; --s2:#4c4a9e; --s3:#8a2c5c; --warn:#ffe7a3; }
+@media (prefers-color-scheme: dark) { :root { --bg:#15191b; --card:#1f2528; --ink:#eceeed; --soft:#a5afb4; --line:#374044; --s0:#5fd0bd; --s1:#f0a470; --s2:#aaa8f5; --s3:#ee95c0; --warn:#62500f; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.65 system-ui,"Segoe UI",Arial,sans-serif; }
+header { position:sticky; top:0; z-index:1; background:var(--card); border-bottom:1px solid var(--line); padding:10px 14px; }
+.wrap { max-width:760px; margin:auto; }
+h1 { font-size:18px; margin:0 0 8px; overflow-wrap:anywhere; }
+audio { width:100%; height:40px; display:block; }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+button, input { font:inherit; font-size:15px; min-height:42px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); padding:4px 12px; }
+button { cursor:pointer; }
+button.main { background:#0b6b5d; border-color:#0b6b5d; color:#fff; }
+button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline:2px solid var(--s0); outline-offset:1px; }
+main { padding:14px; }
+.names label { flex:1 1 140px; font-size:14px; color:var(--soft); }
+.names input { width:100%; display:block; font-weight:600; }
+.hint { color:var(--soft); font-size:14px; margin:10px 0; }
+mark { background:var(--warn); color:inherit; border-radius:3px; }
+.entry { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:10px 0; }
+.entry.on { border-color:var(--s0); box-shadow:0 0 0 1px var(--s0); }
+.top { display:flex; align-items:center; gap:8px; }
+.who { border:0; background:none; padding:0; font-weight:700; }
+.time { margin-inline-start:auto; border:0; background:none; color:var(--soft); font-variant-numeric:tabular-nums; padding:0 4px; }
+.text { min-height:1.65em; overflow-wrap:anywhere; }
+#status { font-size:14px; color:var(--soft); min-height:1.3em; margin-top:4px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="title"></h1>
+  <audio id="audio" controls preload="metadata"></audio>
+  <div class="row">
+    <button class="main" id="word">הורדה ל-Word</button>
+    <button id="txt">קובץ טקסט</button>
+    <button id="copy">העתקה</button>
+    <button id="save">שמירת התיקונים</button>
+  </div>
+  <div id="status" role="status"></div>
+</div></header>
+<main class="wrap">
+  <div class="row names" id="names"></div>
+  <p class="hint">לחיצה על השעה משמיעה את המשפט. לחיצה על הטקסט מאפשרת לתקן. לחיצה על שם הדובר מחליפה דובר. <mark>מילים מסומנות</mark> הן מילים שהמערכת לא בטוחה בהן.</p>
+  <div id="lines"></div>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script id="sound" type="text/plain">__AUDIO__</script>
+<script>
+const $ = id => document.getElementById(id);
+const pristine = document.documentElement.outerHTML;
+const data = JSON.parse($("data").textContent);
+const audio = $("audio");
+audio.src = $("sound").textContent;
+$("title").textContent = data.title;
+const MISSED = "[דיבור לא ברור]";
+let stopAt = null, dirty = false;
+
+const clock = s => {
+  s = Math.floor(s);
+  const two = n => String(n).padStart(2, "0");
+  return (s >= 3600 ? Math.floor(s / 3600) + ":" : "") + two(Math.floor(s / 60) % 60) + ":" + two(s % 60);
+};
+const textOf = l => l.text !== undefined ? l.text : l.missed ? MISSED : l.words.map(w => w[0]).join(" ");
+const say = m => { $("status").textContent = m; };
+const changed = () => { dirty = true; say("יש תיקונים שלא נשמרו"); };
+
+function paintNames() {
+  document.querySelectorAll(".who").forEach((b, i) => {
+    const s = data.lines[i].speaker;
+    b.textContent = data.speakers[s];
+    b.style.color = `var(--s${s % 4})`;
+  });
+}
+
+data.speakers.forEach((name, i) => {
+  const label = document.createElement("label"), input = document.createElement("input");
+  label.textContent = "שם דובר " + (i + 1);
+  input.value = name;
+  input.style.color = `var(--s${i % 4})`;
+  input.oninput = () => { data.speakers[i] = input.value.trim() || "דובר " + (i + 1); paintNames(); changed(); };
+  label.append(input);
+  $("names").append(label);
+});
+
+const entries = data.lines.map(l => {
+  const box = document.createElement("div"), top = document.createElement("div");
+  const who = document.createElement("button"), time = document.createElement("button"), text = document.createElement("div");
+  box.className = "entry"; top.className = "top"; who.className = "who"; time.className = "time"; text.className = "text";
+  who.title = "החלפת דובר";
+  who.onclick = () => { l.speaker = (l.speaker + 1) % data.speakers.length; paintNames(); changed(); };
+  time.textContent = "▶ " + clock(l.start);
+  time.setAttribute("aria-label", "השמעה מ-" + clock(l.start));
+  time.onclick = () => { audio.currentTime = Math.max(0, l.start - 0.2); stopAt = l.end + 0.3; audio.play(); };
+  text.contentEditable = "true";
+  text.setAttribute("role", "textbox");
+  text.setAttribute("aria-label", "טקסט המשפט");
+  if (l.text !== undefined || l.missed) {
+    const node = document.createElement(l.text === undefined ? "mark" : "span");
+    node.textContent = textOf(l);
+    text.append(node);
+  } else l.words.forEach((w, i) => {
+    if (i) text.append(" ");
+    if (w[1] < 0.5) { const m = document.createElement("mark"); m.textContent = w[0]; text.append(m); }
+    else text.append(w[0]);
+  });
+  text.oninput = () => { l.text = text.textContent.replace(/\s+/g, " ").trim(); changed(); };
+  top.append(who, time);
+  box.append(top, text);
+  $("lines").append(box);
+  return box;
+});
+paintNames();
+
+audio.ontimeupdate = () => {
+  const t = audio.currentTime;
+  if (stopAt !== null && t >= stopAt) { audio.pause(); stopAt = null; }
+  entries.forEach((e, i) => e.classList.toggle("on", !audio.paused && t >= data.lines[i].start - 0.2 && t <= data.lines[i].end));
+};
+
+const kept = () => data.lines.filter(l => textOf(l));
+const plain = () => kept().map(l => `${data.speakers[l.speaker]} (${clock(l.start)}): ${textOf(l)}`).join("\n\n");
+
+function download(name, parts, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(parts, { type }));
+  a.download = data.title + name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// A .docx is a zip of XML files; this writes an uncompressed one.
+function zip(files) {
+  const enc = new TextEncoder(), out = [], central = [];
+  let offset = 0, size = 0;
+  const crc = b => { let c = -1; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
+  const pack = fields => {
+    const v = new DataView(new ArrayBuffer(fields.reduce((n, f) => n + f[0], 0)));
+    let p = 0;
+    for (const [n, x] of fields) { n === 2 ? v.setUint16(p, x, true) : v.setUint32(p, x, true); p += n; }
+    return new Uint8Array(v.buffer);
+  };
+  for (const [path, body] of files) {
+    const name = enc.encode(path), bytes = enc.encode(body);
+    const common = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 33], [4, crc(bytes)], [4, bytes.length], [4, bytes.length], [2, name.length], [2, 0]];
+    const head = pack([[4, 0x04034b50], ...common]);
+    const entry = pack([[4, 0x02014b50], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]);
+    out.push(head, name, bytes);
+    central.push(entry, name);
+    offset += head.length + name.length + bytes.length;
+    size += entry.length + name.length;
+  }
+  return [...out, ...central, pack([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, offset], [2, 0]])];
+}
+
+function docx() {
+  const esc = s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const run = (s, bold, pt) => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${bold ? "<w:b/><w:bCs/>" : ""}<w:sz w:val="${pt * 2}"/><w:szCs w:val="${pt * 2}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${esc(s)}</w:t></w:r>`;
+  const para = runs => `<w:p><w:pPr><w:bidi/><w:spacing w:after="160"/></w:pPr>${runs}</w:p>`;
+  const body = para(run(data.title, true, 16)) + kept().map(l => para(run(`${data.speakers[l.speaker]} (${clock(l.start)}): `, true, 12) + run(textOf(l), false, 12))).join("");
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zip([
+    ["[Content_Types].xml", xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+    ["_rels/.rels", xml + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+    ["word/document.xml", xml + `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`],
+  ]);
+}
+
+$("word").onclick = () => download(".docx", docx(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+$("txt").onclick = () => download(".txt", ["\ufeff" + plain()], "text/plain;charset=utf-8");
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(plain()); }
+  catch {
+    const t = document.createElement("textarea");
+    t.value = plain(); document.body.append(t); t.select();
+    const ok = document.execCommand("copy"); t.remove();
+    if (!ok) return say("ההעתקה נחסמה. אפשר להוריד קובץ טקסט.");
+  }
+  say("הועתק");
+};
+$("save").onclick = () => {
+  const open = '<script id="data" type="application/json">', from = pristine.indexOf(open) + open.length;
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  const rest = pristine.slice(pristine.indexOf("</" + "script>", from));
+  // The page was captured mid-parse, so its tail (this script's end) is the one the browser added.
+  download(".html", ["<!DOCTYPE html>\n", pristine.slice(0, from), json, rest], "text/html;charset=utf-8");
+  dirty = false;
+  say("נשמר קובץ עם התיקונים");
+};
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+</script>
+</body>
+</html>
