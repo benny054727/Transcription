@@ -1,11 +1,8 @@
-import ast
-import json
 import sys
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).parent.parent))
 import engine
 
 
@@ -38,15 +35,6 @@ class Lines(unittest.TestCase):
 
     def test_silent_recording(self):
         self.assertEqual(engine.build_lines([], []), {"speakers": [], "lines": []})
-
-
-class Notebook(unittest.TestCase):
-    def test_bundle_is_current(self):
-        source = "".join(json.loads((ROOT / "transcribe.ipynb").read_text("utf-8"))["cells"][1]["source"])
-        values = {n.targets[0].id: n.value.value for n in ast.parse(source).body
-                  if isinstance(n, ast.Assign) and n.targets[0].id in ("ENGINE", "VIEWER")}
-        self.assertEqual(values["ENGINE"], (ROOT / "src/engine.py").read_text("utf-8"))
-        self.assertEqual(values["VIEWER"], (ROOT / "src/viewer.html").read_text("utf-8"))
 
 
 if __name__ == "__main__":

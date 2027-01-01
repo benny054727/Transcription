@@ -1,0 +1,33 @@
+name: Deploy
+on:
+  push:
+    branches: [main, claude/focused-edison-otuzkm]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.7.1 fastapi==0.170.9 httpx
+      - run: python -m unittest discover tests
+      - name: Deploy
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ] || [ -z "$APP_PASSWORD" ]; then
+            echo "::notice::Not deployed: add the secrets MODAL_TOKEN_ID, MODAL_TOKEN_SECRET and APP_PASSWORD."
+            exit 0
+          fi
+          if [ "${#APP_PASSWORD}" -lt 8 ]; then
+            echo "::error::APP_PASSWORD must have at least 8 characters."
+            exit 1
+          fi
+          modal deploy modal_app.py

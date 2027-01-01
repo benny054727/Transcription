@@ -1,9 +1,6 @@
 """Hebrew call transcription: faster-whisper (ivrit.ai) + pyannote speaker diarization."""
-import base64
-import json
 import os
 import subprocess
-from pathlib import Path
 
 ASR_MODEL = "ivrit-ai/whisper-large-v3-ct2"
 # Freely downloadable models: no account or access token needed.
@@ -26,6 +23,7 @@ def load_audio(path):
 
 def transcribe(audio, model=ASR_MODEL, device="cuda", progress=None):
     """Return [{text, start, end, p}] for every recognised word."""
+    import torch  # noqa: F401  Loads the CUDA libraries that faster-whisper needs.
     from faster_whisper import WhisperModel
 
     asr = WhisperModel(model, device=device, compute_type="float16" if device == "cuda" else "int8")
@@ -134,12 +132,3 @@ def build_lines(words, turns):
         line["start"], line["end"] = round(line["start"], 2), round(line["end"], 2)
     return {"speakers": [f"דובר {i + 1}" for i in range(len(order))], "lines": lines}
 
-
-def render(transcript, recording, template):
-    """A single self-contained page: transcript, editor and the recording itself."""
-    cmd = ["ffmpeg", "-v", "error", "-i", str(recording), "-vn", "-ac", "1", "-ar", str(RATE), "-b:a", "24k", "-f", "mp3", "-"]
-    mp3 = subprocess.run(cmd, capture_output=True, check=True).stdout
-    data = {**transcript, "title": Path(recording).stem}
-    return template.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")).replace(
-        "__AUDIO__", "data:audio/mpeg;base64," + base64.b64encode(mp3).decode()
-    )
